@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Studio Board</title>
+<style>
+:root { --ink:#1c1c1c; --mute:#6a6a6a; --line:#d9d6cf; --bg:#f4f2ed; --card:#fff; --accent:#1f66b4; --mark:#ffe680;
+  --ver:#2c6fb3; --ass:#b9770e; --omi:#777; --red:#c0392b; }
+* { box-sizing:border-box; }
+html, body { height:100%; margin:0; }
+body { font:14px/1.55 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif; color:var(--ink); background:var(--bg); }
+button { font:inherit; font-size:13px; border:1px solid var(--line); background:#faf9f6; border-radius:6px; padding:3px 10px; cursor:pointer; color:inherit; }
+button:hover { border-color:#888; }
+button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+button:disabled { opacity:.45; cursor:default; }
+input, textarea, select { font:inherit; border:1px solid var(--line); border-radius:6px; padding:4px 7px; background:#fff; color:inherit; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+#app { display:grid; grid-template-columns:40% 41% 19%; height:100vh; }
+#app.noleft { grid-template-columns:36px 1fr 19%; } #app.noright { grid-template-columns:40% 1fr 36px; }
+#app.noleft.noright { grid-template-columns:36px 1fr 36px; }
+.col { overflow:auto; border-right:1px solid var(--line); position:relative; }
+.col.collapsed > :not(.fold) { display:none; }
+.fold { position:absolute; top:6px; right:6px; z-index:5; padding:0 6px; }
+.colhead { position:sticky; top:0; background:var(--bg); z-index:4; padding:10px 12px 6px; border-bottom:1px solid var(--line); }
+h2 { font-size:15px; margin:0 0 6px; }
+.mute { color:var(--mute); } .small { font-size:12px; }
+/* left */
+#planwrap { position:relative; padding:8px; }
+#planwrap svg.dxf { width:100%; height:auto; display:block; background:#fff; border:1px solid var(--line); }
+.zone { fill:transparent; stroke:none; cursor:pointer; }
+.zone:hover, .zone.sel { fill:rgba(255,214,0,.22); }
+.zlab circle { fill:var(--mark); stroke:#111; } .zlab text { font-weight:700; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+.zlab { cursor:pointer; }
+#tip { position:fixed; pointer-events:none; background:#222; color:#fff; padding:5px 8px; border-radius:5px; font-size:12px; max-width:280px; display:none; z-index:50; }
+table.diff { border-collapse:collapse; width:100%; font-size:12.5px; } table.diff td, table.diff th { border-bottom:1px solid var(--line); padding:2px 4px; text-align:right; }
+table.diff td:first-child, table.diff th:first-child { text-align:left; }
+.legend span { display:inline-block; margin-right:10px; font-size:12px; } .legend i { display:inline-block; width:16px; height:3px; vertical-align:middle; margin-right:4px; }
+/* center */
+#center { display:flex; flex-direction:column; overflow:hidden; }
+#feed { flex:1; overflow:auto; padding:12px 16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; margin:0 0 14px; }
+.card.hl { box-shadow:0 0 0 3px var(--mark); }
+.card > header { display:flex; gap:8px; align-items:baseline; padding:10px 14px; border-bottom:1px solid var(--line); cursor:default; }
+.card > header .t { font-weight:700; font-size:15px; flex:1; }
+.badge { font-size:11.5px; padding:1px 7px; border-radius:9px; background:#e8f3e8; color:#246b2e; white-space:nowrap; }
+.badge.stale { background:#fdecd2; color:#8a5300; } .badge.superseded { background:#eee; color:#666; }
+.card.folded > :not(header) { display:none; }
+.card.folded > header { cursor:pointer; border-bottom:none; }
+.sec { padding:10px 14px; border-bottom:1px solid #eeebe4; }
+iframe.body { width:100%; border:0; display:block; min-height:40px; }
+.drawing { position:relative; overflow:auto; max-height:70vh; border:1px solid var(--line); background:#fff; }
+.drawing .inner { position:relative; width:100%; }
+.drawing img, .drawing .inner > svg { width:100%; height:auto; display:block; }
+.drawing [id^="el:"] { cursor:pointer; }
+.drawing .hl path { fill:#ffe680 !important; stroke:#e67e22 !important; stroke-width:3px; }
+.drawing [id^="mark:"].hl path { fill:#e67e22 !important; }
+.explain { background:#fbfaf6; }
+.reason { display:flex; gap:8px; padding:4px 4px; border-radius:5px; cursor:pointer; }
+.reason .mk, .mk { display:inline-flex; width:20px; height:20px; flex:none; border-radius:50%; background:#1e7d45; color:#fff; font-size:12px; font-weight:700; align-items:center; justify-content:center; }
+.reason.hl, .item.hl { background:#fff3c4; }
+.item[data-marks] { cursor:pointer; }
+.drawing [id^="el:"]:hover path { stroke:#c0392b !important; stroke-width:3px; }
+.drawing.commenting { cursor:crosshair; outline:2px solid var(--red); }
+.pinnote { position:absolute; transform:translate(13px,-50%); background:#fff8d6; border:1px solid #e0b000; border-radius:4px; font-size:12px; line-height:1.35; padding:1px 6px; max-width:200px; pointer-events:none; z-index:3; }
+.pinnote b { font-weight:600; } .pinnote.pend, .pin.pend { border-color:#e67e22; } .pinnote.pend { background:#fdebd9; } .pin.pend { background:#e67e22; }
+.cbox { position:absolute; z-index:20; background:#fff; border:1px solid #888; border-radius:6px; padding:6px 8px; width:250px; box-shadow:0 3px 10px rgba(0,0,0,.25); transform:translate(10px,10px); font-size:13px; }
+.cbox textarea { width:100%; height:56px; margin:4px 0; }
+.cbox .row { justify-content:flex-end; margin:0; }
+.planinner { position:relative; }
+#left.drawmode .planonly, #left.drawmode #verrow { display:none; }
+#planwrap .drawing { max-height:none; }
+.pin { position:absolute; z-index:2; transform:translate(-50%,-50%); background:var(--red); color:#fff; border-radius:50%; width:20px; height:20px; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+.tools { display:flex; gap:6px; align-items:center; margin-bottom:6px; flex-wrap:wrap; }
+.params { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; }
+.params input { width:70px; }
+.computed { margin-top:6px; font-size:13px; } .computed b { font-weight:600; }
+.igroup h4 { margin:8px 0 4px; font-size:13px; }
+.igroup.verified h4 { color:var(--ver); } .igroup.assumed h4 { color:var(--ass); } .igroup.omitted h4 { color:var(--omi); }
+.item { padding:5px 0 7px 24px; position:relative; border-bottom:1px dashed #eee; }
+.item::before { position:absolute; left:2px; top:5px; font-weight:700; }
+.verified .item::before { content:"✓"; color:var(--ver); } .assumed .item::before { content:"?"; color:var(--ass); } .omitted .item::before { content:"–"; color:var(--omi); }
+.item .src { font-size:12px; color:var(--mute); } .item .src a { color:var(--accent); }
+.item .acts { margin-top:3px; display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+.item .acts input { width:260px; font-size:12.5px; }
+.item .done { font-size:12px; color:var(--mute); }
+.item .acts { display:none; } .item:hover .acts, .item .acts.sel { display:flex; }
+details.explain > summary { cursor:pointer; list-style:none; font-weight:600; color:#555; border-bottom:none; }
+details.explain > summary::before { content:"▸ "; } details.explain[open] > summary::before { content:"▾ "; }
+.cardfoot a { color:var(--mute); } .feedtop { font-size:12px; color:var(--mute); margin:0 0 8px; }
+.cardfoot { padding:8px 14px; display:flex; gap:6px; }
+.msg { margin:0 0 12px; display:flex; }
+.msg .bub { max-width:78%; background:#fff; border:1px solid var(--line); border-radius:10px; padding:6px 10px; }
+.msg.designer { justify-content:flex-end; } .msg.designer .bub { background:#e6f0fb; border-color:#c4d8ef; }
+.msg .who { font-size:11.5px; color:var(--mute); }
+.tag { display:inline-block; font-size:12px; background:var(--mark); border:1px solid #c9b24a; border-radius:10px; padding:0 7px; margin:0 4px 2px 0; }
+.tag button { border:0; background:none; padding:0 0 0 4px; font-size:12px; }
+#input { border-top:1px solid var(--line); padding:8px 16px 10px; background:#fbfaf7; }
+#input textarea { width:100%; min-height:60px; height:84px; resize:vertical; font-size:14.5px; }
+.tabrow { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin:2px 0; } .tabrow b { font-size:12px; color:var(--mute); width:52px; }
+#planwrap svg.dxf { cursor:crosshair; }
+.ppin circle { fill:var(--red); } .ppin.pend circle { fill:#e67e22; } .ppin text { fill:#fff; font-weight:700; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+.card.ask { border:2px solid #e0b000; }
+#todo { background:#fff8d6; border:1px solid #e0c060; border-radius:6px; padding:4px 8px; font-size:13px; }
+#input textarea.drag { outline:2px dashed var(--accent); }
+.row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:4px 0; }
+#tplform { border:1px solid var(--line); background:#fff; border-radius:8px; padding:8px 10px; margin:6px 0; }
+#tplform label { display:block; margin:4px 0; } #tplform label input, #tplform label textarea { width:100%; }
+.req::after { content:" *"; color:var(--red); }
+#status { font-size:12.5px; }
+#status.err { color:var(--red); }
+/* right */
+details.fg { border-bottom:1px solid var(--line); } details.fg summary { padding:8px 12px; cursor:pointer; font-weight:600; }
+.fact { padding:5px 12px 6px; cursor:pointer; border-left:3px solid transparent; }
+.fact:hover { background:#fbf8ee; } .fact.hl { border-left-color:#d4a400; background:#fff8d6; }
+.fact .l { font-size:12.5px; color:var(--mute); } .fact .v { font-size:13.5px; }
+.src-b { font-size:11px; padding:0 5px; border-radius:7px; margin-left:4px; white-space:nowrap; }
+.src-designer { background:#e6f0fb; color:#1f4f88; } .src-verified { background:#e8f3e8; color:#246b2e; } .src-assumed { background:#fdecd2; color:#8a5300; } .src-derived { background:#eee; color:#444; }
+.fact input { width:100%; }
+/* export mode */
+body.export { background:#fff; } body.export #app { display:block; height:auto; }
+body.export .card { border:none; width:1060px; } body.export .noexp { display:none !important; }
+body.export .drawing { max-height:none; overflow:visible; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="col" id="left">
+    <button class="fold noexp" data-fold="left" title="折叠">⇤</button>
+    <div class="colhead">
+      <h2>平面图</h2>
+      <div id="floors"></div>
+      <div class="row small" id="verrow">版本 <select id="ver"></select> 对比 <select id="cmp"><option value="">—</option></select>
+        <label><button id="upbtn">上传新 DXF</button><input type="file" id="upfile" accept=".dxf" hidden></label></div>
+    </div>
+    <div id="planwrap"></div>
+    <div style="padding:0 10px 10px">
+      <div class="small mute planonly" style="margin-bottom:4px">悬停看功能和面积；点图上任意位置写评论。</div><div class="legend planonly"><span><i style="background:#111"></i>E_ 现有</span><span><i style="background:#c0392b"></i>N_ 新建</span><span><i style="background:#1e9e3a"></i>D_ 拆下待再利用</span><span><i style="background:#1f66b4"></i>RU_ 再利用</span><span><i style="background:#e0b000"></i>R 拆除</span></div>
+      <div id="plannotes"></div>
+      <div id="diff"></div>
+    </div>
+  </div>
+  <div class="col" id="center">
+    <div id="feed"></div>
+    <div id="input" class="noexp">
+      <div class="row" id="about"></div>
+      <div class="row" id="tpls"></div>
+      <div id="tplform" hidden></div>
+      <div id="todo" hidden></div>
+      <textarea id="text" placeholder="一般不用打字：回答卡片里的选择题、在图上点一下写评论就行。需要时也可以在这里写一句。"></textarea>
+      <div class="row">
+        <span id="atts"></span>
+        <button class="primary" id="send">发送</button>
+        <label class="small"><input type="checkbox" id="noagent"> 只留言，不叫 Claude</label>
+        <span style="flex:1"></span>
+        <span id="pending"></span>
+        <span class="small">我是 <select id="who"><option value="designer">设计者</option><option value="helper">助手</option></select></span>
+      </div>
+      <div id="status"></div>
+    </div>
+  </div>
+  <div class="col" id="right">
+    <button class="fold noexp" data-fold="right" title="折叠">⇥</button>
+    <div class="colhead"><h2>项目事实</h2><div class="small mute">点一条，高亮用到它的卡片；✎ 直接改</div></div>
+    <div id="facts"></div>
+  </div>
+</div>
+<div id="tip"></div>
+<script>
+// surface script errors on the page instead of failing silently
+addEventListener("error", e => { document.getElementById("errbar")?.remove(); document.body.insertAdjacentHTML("afterbegin", `<div id="errbar" title="点击关闭" onclick="this.remove()" style="position:fixed;top:0;left:0;right:0;z-index:99;background:#c0392b;color:#fff;padding:4px 10px;cursor:pointer">页面出错：${String(e.message).replace(/</g,"&lt;")} (${e.lineno || ""})　（点击关闭；请把这行字发给助手）</div>`); });
+addEventListener("unhandledrejection", e => dispatchEvent(new ErrorEvent("error", {message: String(e.reason?.stack || e.reason)})));
+const Q = new URLSearchParams(location.search), TOKEN = Q.get("token"), EXPORT = Q.get("export");
+const $ = s => document.querySelector(s);
+const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const F = p => `/files/${p}?token=${encodeURIComponent(TOKEN)}`;
+const api = (p, opt={}) => fetch(p + (p.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(TOKEN), opt).then(async r => { if (!r.ok) throw new Error((await r.text()).slice(0, 300)); return r.json(); });
+let needRender = false, pendingPins = [], S = null, about = [], atts = [], pending = {}, hlFact = null, floor = Q.get("floor") || "1", ver = null, cmp = "", tpl = null, openFolded = new Set(), openExplain = new Set(), showOld = false;
+const newestId = () => S.cards.filter(c => (c.status || "current") === "current").sort((a,b) => new Date(b.time) - new Date(a.time))[0]?.id;
+let who = Q.get("who") || localStorage.who || "designer"; $("#who").value = who;
+$("#who").onchange = e => localStorage.who = who = e.target.value;
+let NAME = {designer: "设计者", helper: "助手"};
+const TYPE = {form:"问卷", regulation:"规范", reference_drawing:"参照图", check:"检查", area_table:"面积表", reply:"回复"};
+const GROUPS = [["constraints","约束"],["zones","各区功能"],["flows","流线"],["program","功能与 brief 指标"],["decisions","已定的决定"],["dismissed","已和 prof 确认、不用再提的"],["layers","图层含义"],["process","工作方式"]];
+const SRC = {designer:"她说的", verified:"已查证", assumed:"假设", derived:"从图里算的"};
+
+function post(ev) {
+  const evs = (Array.isArray(ev) ? ev : [ev]).map(e => ({author: who, ...e}));
+  return api("/api/event", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(evs)}).then(load).catch(e => alert("没发出去：" + e.message));
+}
+
+async function load() {
+  try { S = await api("/api/state"); } catch (e) {  // network blip (Wi-Fi, server restart): say so and retry instead of failing
+    $("#status").className = "err";
+    if (/forbidden/.test(e.message)) { $("#status").textContent = "链接里的 token 不对（区分大小写），请向助手要正确的链接。"; return; }
+    $("#status").textContent = "和服务器的连接断了，正在重连…"; setTimeout(load, 3000); return;
+  }
+  document.getElementById("errbar")?.remove();
+  NAME = S.names || NAME; $("#who").innerHTML = Object.entries(NAME).map(([k,v]) => `<option value="${k}">${h(v)}</option>`).join(""); $("#who").value = who;
+  if (document.querySelector(".cbox")) { needRender = true; return; }  // don't wipe a comment she is typing
+  // iframe has no scripts (sandbox without allow-scripts), so srcdoc from cache is safe and avoids reload flicker
+  await Promise.all(S.cards.filter(c => bodyCache[c.id] === undefined).map(async c => bodyCache[c.id] = await fetch(F(`cards/${c.id}/body.html`)).then(r => r.ok ? r.text() : "")));
+  if (!ver || !S.plans.some(p => p.version === ver)) ver = S.plans.at(-1)?.version;
+  render();
+}
+
+/* ---------- left: plan ---------- */
+const svgCache = {};
+async function renderPlan() {
+  const draws = S.cards.filter(c => c.drawing?.extent && (c.status || "current") === "current");
+  if (floor.startsWith("c") && !draws.some(c => c.id === floor)) floor = "1";
+  const tab = ([f,l,t]) => `<button class="${f===floor?"on":""}" data-floor="${f}" title="${h(t||f)}">${h(l)}</button>`;
+  $("#floors").innerHTML = `<div class="tabrow"><b>大纲</b>${((S.plans.find(p => p.version === ver) || S.plans.at(-1))?.floors || [["1","平面图"]]).map(tab).join("")}</div>
+    <div class="tabrow"><b>平面设计</b>${draws.map(c => tab([c.id, c.title.split(/[：:]/)[0].slice(0, 14), c.title])).join("") || '<span class="small mute">还没有</span>'}</div>`;
+  $("#left").classList.toggle("drawmode", floor.startsWith("c"));
+  if (floor.startsWith("c")) {  // a card's reference drawing shown big in the plan pane
+    const c = draws.find(c => c.id === floor);
+    $("#planwrap").innerHTML = `<div class="small" style="margin-bottom:4px"><b>${h(c.title)}</b>　<a href="#${h(c.id)}">看解释（卡片 ${h(c.id)}）</a></div>
+      <div class="small mute" style="margin-bottom:4px">点图里的房间、洁具或任意位置写评论，评论会直接标在图上。</div>${drawingHTML(c)}`;
+    $("#plannotes").innerHTML = ""; $("#diff").innerHTML = "";
+    wireCards($("#planwrap"));
+    return;
+  }
+  $("#ver").innerHTML = S.plans.map(p => `<option ${p.version===ver?"selected":""}>${p.version}</option>`).join("");
+  $("#cmp").innerHTML = `<option value="">—</option>` + S.plans.filter(p => p.version !== ver).map(p => `<option ${p.version===cmp?"selected":""}>${p.version}</option>`).join("");
+  if (!ver) { $("#planwrap").innerHTML = "<p class=mute>还没有平面图</p>"; return; }
+  const key = ver + "/" + floor;
+  svgCache[key] ??= await fetch(F(`project/plans/${ver}/render_${floor}.svg`)).then(r => r.text());
+  $("#planwrap").innerHTML = `<div class="planinner">${svgCache[key]}</div>`;
+  const svg = $("#planwrap svg"), zones = S.plans.find(p => p.version === ver).zones.filter(z => String(z.floor) === floor);
+  const sel = about.filter(a => a.kind === "zone").map(a => a.id);
+  const g = zones.map(z => `<g data-zone="${h(z.code)}"><polygon class="zone ${sel.includes(z.code)?"sel":""}" points="${z.polygon.map(p => `${p[0]},${-p[1]}`).join(" ")}"/>
+    <g class="zlab"><circle cx="${z.label[0]}" cy="${-z.label[1]}" r="2.6"/><text x="${z.label[0]}" y="${-z.label[1]}" font-size="3.4">${h(z.code)}</text></g></g>`).join("");
+  svg.insertAdjacentHTML("beforeend", g);
+  svg.querySelectorAll("[data-zone]").forEach(el => {
+    const z = zones.find(z => z.code === el.dataset.zone);
+    el.onmousemove = e => { const t = $("#tip"); t.style.display = "block"; t.style.left = e.clientX + 14 + "px"; t.style.top = e.clientY + 10 + "px";
+      t.innerHTML = `<b>${h(z.code)} 区</b>　${h(z.function)}<br>${z.area ? z.area.toLocaleString() + " m²" : ""} <span style="opacity:.7">（${h(z.area_basis || "")}）</span>`; };
+    el.onmouseleave = () => $("#tip").style.display = "none";
+  });
+  svg.onclick = e => {  // click anywhere on the plan = comment at that point (DXF metres)
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const x = +pt.x.toFixed(2), y = +(-pt.y).toFixed(2), zone = e.target.closest("[data-zone]")?.dataset.zone || null;
+    const r = svg.getBoundingClientRect();
+    inlineAsk(svg.parentElement, (e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100, `${zone ? zone + " 区 · " : ""}(${x}, ${y}) m`,
+      text => { pendingPins.push({type:"pin_comment", text, context:{zone, plan_version:ver, floor}, payload:{x, y, unit:"m", text, floor}}); renderPlan(); renderPending(); });
+  };
+  const planPins = [...S.events.filter(e => e.type === "pin_comment" && !e.context?.card && e.context?.plan_version === ver && String(e.payload.floor) === floor),
+    ...pendingPins.filter(p => !p.context.card && p.context.plan_version === ver && p.payload.floor === floor).map(p => ({...p, pend:true}))];
+  const vb = svg.viewBox.baseVal;
+  svg.insertAdjacentHTML("afterend", planPins.map((p,i) => pinHTML(i+1, (p.payload.x - vb.x) / vb.width * 100, (-p.payload.y - vb.y) / vb.height * 100, p.text, p.context.zone ? p.context.zone + " 区" : "", p.pend)).join(""));
+  $("#plannotes").innerHTML = planPins.length ? `<h2 style="margin-top:10px">图上的评论</h2><ol class="small">${planPins.map(p => `<li>${p.context.zone ? `<b>${h(p.context.zone)} 区</b> ` : ""}（${p.payload.x}, ${p.payload.y}）${h(p.text)} <span class="mute">— ${p.pend ? "还没发送" : h(NAME[p.author])}</span></li>`).join("")}</ol>` : `<div class="small mute" style="margin-top:8px">在图上点一下就能写评论，会标在图上；攒几条后点下面的"发送"。</div>`;
+  renderDiff();
+}
+function renderDiff() {
+  if (!cmp) { $("#diff").innerHTML = ""; return; }
+  const a = S.plans.find(p => p.version === cmp)?.zones || [], b = S.plans.find(p => p.version === ver).zones;
+  $("#diff").innerHTML = `<h2 style="margin-top:10px">${h(cmp)} → ${h(ver)} 各区面积（m²）</h2><table class="diff"><tr><th>区</th><th>${h(cmp)}</th><th>${h(ver)}</th><th>差</th></tr>` +
+    b.map(z => { const o = a.find(x => x.code === z.code)?.area ?? 0, d = z.area - o;
+      return `<tr><td>${h(z.code)}</td><td>${o.toLocaleString()}</td><td>${z.area.toLocaleString()}</td><td style="color:${d?"var(--red)":"inherit"}">${d>0?"+":""}${d.toLocaleString()}</td></tr>`; }).join("") +
+    `</table><div class="small mute">面积依据：${h(b[0]?.area_basis)}。没有 A_Room 图层时，各版本用同一套区域外轮廓，差值会是 0。</div>`;
+}
+$("#floors").onclick = e => { if (e.target.dataset.floor) { floor = e.target.dataset.floor; renderPlan(); } };
+$("#ver").onchange = e => { ver = e.target.value; renderPlan(); };
+$("#cmp").onchange = e => { cmp = e.target.value; renderDiff(); };
+$("#upbtn").onclick = () => $("#upfile").click();
+$("#upfile").onchange = e => uploadPlan(e.target.files[0]);
+async function uploadFile(f) {
+  const fd = new FormData(); fd.append("file", f);
+  return (await api("/api/upload", {method:"POST", body:fd})).path;
+}
+async function uploadPlan(f) {
+  if (!f) return;
+  try { const p = await uploadFile(f); await post({type:"plan_upload", text:`上传了新的平面图 ${f.name}`, payload:{file:p}}); ver = null; }
+  catch (e) { alert(e.message); }
+}
+
+/* ---------- center: feed ---------- */
+function usedBy(fid) { return S.cards.filter(c => (c.facts_used || []).includes(fid)); }
+function cardHTML(c) {
+  const st = c.status || "current", waiting = c.form && !c.answered && st === "current";
+  const folded = !EXPORT && (st === "current" && (waiting || c.id === newestId())) === openFolded.has(c.id);  // openFolded = cards she toggled
+  const stTxt = {current:"当前", stale:"已过期", superseded:"已被取代"}[st];
+  let x = `<div class="card ${c.form && !c.answered && st==="current" ? "ask" : ""} ${folded?"folded":""} ${hlFact && (c.facts_used||[]).includes(hlFact)?"hl":""}" id="${h(c.id)}" data-card="${h(c.id)}">
+    <header data-unfold="${h(c.id)}"><span class="small mute">${h(c.id)} · ${h(TYPE[c.type]||c.type)}</span><span class="t">${h(c.title)}</span>
+    ${waiting ? `<span class="badge stale">等你选</span>` : ""}<span class="badge ${st}">${stTxt}</span>
+    ${st==="stale" ? `<button class="noexp" data-redo="${h(c.id)}">重做</button>` : ""}
+    ${st==="superseded" && c.superseded_by ? `<a class="noexp small" href="#${h(c.superseded_by)}">→ ${h(c.superseded_by)}</a>` : ""}</header>`;
+  if (c.stale_reason && st === "stale") x += `<div class="sec small" style="color:#8a5300">${h(c.stale_reason)}</div>`;
+  if (c.drawing) {
+    x += `<div class="sec"><div class="tools noexp"><span class="small mute">${h(c.drawing.scale_note||"")} · 单位 ${h(c.drawing.unit||"m")}</span>
+      <button data-zoom="${h(c.id)}" data-z="1.4">放大</button><button data-zoom="${h(c.id)}" data-z="0.7">缩小</button>
+      ${c.drawing.extent ? `<span class="small mute">点图上任意位置写评论</span>` : ""}</div>
+      ${drawingHTML(c)}</div>`;
+  }
+  if (c.form) x += formHTML(c);
+  const cnt = k => (c.items||[]).filter(i => i.class === k).length;
+  x += `<details class="explain" data-ex="${h(c.id)}" ${EXPORT || openExplain.has(c.id) || (!c.drawing && !c.form) ? "open" : ""}><summary class="sec">理由和依据
+    <span class="small mute">${c.reasons?.length ? c.reasons.length + " 条理由 · " : ""}✓ ${cnt("verified")} 已查到 · ? ${cnt("assumed")} 假设 · – ${cnt("omitted")} 没放进去</span></summary><div class="sec"><iframe class="body" sandbox="allow-same-origin" srcdoc="${h(bodyCache[c.id] ?? "")}" data-card="${h(c.id)}"></iframe></div>`;
+  if ((c.reasons||[]).length) x += `<div class="sec"><h4 style="margin:0 0 4px">布局的理由（对应图上的字母）</h4>${c.reasons.map(r => `<div class="reason" ${hlAttrs(c, r)}>${r.mark ? `<span class="mk">${h(r.mark)}</span>` : ""}<span>${h(r.text)}</span></div>`).join("")}</div>`;
+  if ((c.params||[]).length) {
+    x += `<div class="sec"><div class="params">${c.params.map(p => `<label>${h(p.label)} <input type="number" step="${p.kind==="int"?1:"any"}" value="${h(p.value)}" data-param="${h(p.key)}" data-card="${h(c.id)}">
+      <span class="small mute">${p.recompute==="client"?"即时重算":"改了要重做"}${p.fact?" · 对应事实":""}</span></label>`).join("")}</div>
+      <div class="computed" data-computed="${h(c.id)}"></div></div>`;
+  }
+  const items = c.items || [];
+  if (items.length) {
+    x += `<div class="sec">` + [["verified","✓ 已查到依据的"],["assumed","? 假设的"],["omitted","– 没放进去的"]].map(([k,l]) => {
+      const its = items.filter(i => i.class === k);
+      return its.length ? `<div class="igroup ${k}"><h4>${l}</h4>${its.map(i => itemHTML(c, i)).join("")}</div>` : "";
+    }).join("") + `</div>`;
+  }
+  x += `</details>`;
+  x += `<div class="cardfoot noexp small"><a href="#" data-reply="${h(c.id)}">回复</a> · 导出
+    <a href="/api/export/${h(c.id)}.png?token=${encodeURIComponent(TOKEN)}">PNG</a> / <a href="/api/export/${h(c.id)}.pdf?token=${encodeURIComponent(TOKEN)}">PDF</a></div></div>`;
+  return x;
+}
+function hlAttrs(c, x) {
+  return (x.marks?.length || x.elements?.length) ? `data-hlcard="${h(c.id)}" data-marks="${h((x.marks||[]).join("|"))}" data-els="${h((x.elements||[]).join("|"))}"` : "";
+}
+let stickyHl = null;
+function setHl(src, on) {  // highlight the drawing marks/elements an explanation line refers to
+  const card = document.getElementById(src.dataset.hlcard); if (!card) return;
+  const ids = [...src.dataset.marks.split("|").filter(Boolean).map(m => "mark:" + m), ...src.dataset.els.split("|").filter(Boolean).map(e => "el:" + e)];
+  const draws = document.querySelectorAll(`.drawing[data-draw="${CSS.escape(card.id)}"]`);
+  card.querySelectorAll(".reason.hl, .item.hl").forEach(n => n.classList.remove("hl"));
+  draws.forEach(d => d.querySelectorAll(".hl").forEach(n => n.classList.remove("hl")));
+  if (!on) return;
+  src.classList.add("hl");
+  ids.forEach(id => draws.forEach(d => d.querySelectorAll(`[id="${CSS.escape(id)}"]`).forEach(n => n.classList.add("hl"))));
+}
+document.addEventListener("mouseover", e => { const t = e.target.closest?.("[data-hlcard]"); if (t && !stickyHl) setHl(t, true); });
+document.addEventListener("mouseout", e => { const t = e.target.closest?.("[data-hlcard]"); if (t && !stickyHl && !t.contains(e.relatedTarget)) setHl(t, false); });
+document.addEventListener("click", e => { const t = e.target.closest?.("[data-hlcard]"); if (!t || e.target.closest("button,input,a")) return;
+  stickyHl = stickyHl === t ? null : t; setHl(t, !!stickyHl); if (stickyHl) document.querySelector(`#${CSS.escape(t.dataset.hlcard)} .drawing`)?.scrollIntoView({behavior:"smooth", block:"nearest"}); });
+function drawingHTML(c) {
+    const pins = [...S.events.filter(e => e.type === "pin_comment" && e.context?.card === c.id), ...pendingPins.filter(p => p.context.card === c.id).map(p => ({...p, author:null}))];
+  return `<div class="drawing" data-draw="${h(c.id)}"><div class="inner">${/\.svg$/i.test(c.drawing.file) ? `<div data-svgslot="${h(c.id)}">${svgDraw[c.id] || ""}</div>` : `<img src="${F(`cards/${c.id}/${c.drawing.file}`)}" alt="${h(c.title)}">`}
+      ${pins.map((p,i) => { const [x0,x1,y0,y1] = c.drawing.extent || [0,1,0,1];
+        return pinHTML(i+1, (p.payload.x-x0)/(x1-x0)*100, (y1-p.payload.y)/(y1-y0)*100, p.payload.text, p.payload.element, !p.author); }).join("")}</div></div>
+      ${pins.length ? `<ol class="small">${pins.map(p => `<li>${p.payload.element ? `<b>${h(p.payload.element)}</b> ` : ""}（${p.payload.x}, ${p.payload.y} m）${h(p.payload.text)} <span class="mute">— ${p.author ? h(NAME[p.author]) : "还没发送"}</span></li>`).join("")}</ol>` : ""}`;
+}
+function pinHTML(n, left, top, text, label, pend) {
+  return `<div class="pin ${pend?"pend":""}" style="left:${left}%;top:${top}%">${n}</div>
+    <div class="pinnote ${pend?"pend":""}" style="left:${left}%;top:${top}%">${label ? `<b>${h(label)}</b>：` : ""}${h(text)}${pend ? "（未发送）" : ""}</div>`;
+}
+function inlineAsk(wrap, left, top, title, done) {  // comment box right where she clicked, instead of a browser popup
+  document.querySelector(".cbox")?.remove();
+  wrap.insertAdjacentHTML("beforeend", `<div class="cbox" style="left:${left}%;top:${top}%"><b>写评论</b> <span class="mute">${h(title)}</span>
+    <textarea placeholder="写在这里，回车确定"></textarea><div class="row"><button data-cx>取消</button><button class="primary" data-ok>标在图上</button></div></div>`);
+  const box = wrap.querySelector(".cbox"), ta = box.querySelector("textarea");
+  const close = () => { box.remove(); if (needRender) { needRender = false; render(); } };
+  const ok = () => { const v = ta.value.trim(); box.remove(); if (v) done(v); if (needRender) { needRender = false; render(); } };
+  box.onclick = e => { e.stopPropagation(); if (e.target.dataset.ok !== undefined) ok(); if (e.target.dataset.cx !== undefined) close(); };
+  ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok(); } if (e.key === "Escape") close(); };
+  ta.focus();
+}
+const BTNS = { verified:[["agree","对"],["disagree","不对"]], assumed:[["agree","对"],["change","改成…"]], omitted:[["need","需要加上"],["dismiss","不用管"]],
+  check:[["will_fix","我会改"],["dismiss","不用管"],["explain","说明一下"]] };
+const NOTE = {disagree:"为什么不对（必填）", change:"她的值（写进事实栏）", explain:"想问什么"};
+function itemHTML(c, i) {
+  const ref = `${c.id}.${i.id}`, p = pending[ref];
+  const done = S.events.filter(e => e.type === "item_response" && e.payload.item === ref).at(-1);
+  const btns = c.type === "check" ? BTNS.check : BTNS[i.class];
+  const lbl = Object.fromEntries(Object.values(BTNS).flat());
+  return `<div class="item" ${hlAttrs(c, i)}><div>${(i.marks||[]).map(m => `<span class="mk" style="width:17px;height:17px;font-size:11px;margin-right:4px">${h(m)}</span>`).join("")}${h(i.text)}</div>
+    ${i.source || i.url ? `<div class="src">依据：${h(i.source||"")} ${i.url ? `<a href="${h(i.url)}" target="_blank" rel="noopener">原文</a>` : ""}</div>` : ""}
+    ${done ? `<div class="done">已回应：${h(lbl[done.payload.response]||done.payload.response)}${done.payload.note?"　"+h(done.payload.note):""}（${h(NAME[done.author])}）</div>` : ""}
+    <div class="acts noexp ${p ? "sel" : ""}">${btns.map(([k,l]) => `<button class="${p?.response===k?"on":""}" data-resp="${h(ref)}" data-r="${k}">${l}</button>`).join("")}
+    ${p && NOTE[p.response] ? `<input placeholder="${NOTE[p.response]}" data-note="${h(ref)}" value="${h(p.note||"")}">` : ""}</div></div>`;
+}
+function formHTML(c) {
+  const ans = c.answered;
+  const qs = c.form.questions.map(q => {
+    const a = ans?.[q.id], dis = ans ? "disabled" : "";
+    let inp = "";
+    if (q.kind === "single" || q.kind === "multi")
+      inp = q.options.map(o => `<label style="display:block"><input type="${q.kind==="single"?"radio":"checkbox"}" name="${h(c.id+q.id)}" value="${h(o)}" ${dis}
+        ${(Array.isArray(a)?a.includes(o):a===o)?"checked":""}> ${h(o)}</label>`).join("") +
+        `<label style="display:block"><input type="${q.kind==="single"?"radio":"checkbox"}" name="${h(c.id+q.id)}" value="__other" ${dis}> 其他：<input name="${h(c.id+q.id)}.other" style="width:60%" ${dis}
+        value="${h([].concat(a||[]).find(v => String(v).startsWith("其他："))?.slice(3) || "")}"></label>`;
+    else if (q.kind === "text") inp = `<textarea name="${h(c.id+q.id)}" style="width:100%" ${dis}>${h(a||"")}</textarea>`;
+    else if (q.kind === "zone_table")  // pick a row, then a tag (as in plan_questions.html)
+      inp = `<div class="row">${q.tags.map(t => `<button type="button" data-ztag="${h(t)}" ${dis}>${h(t)}</button>`).join("")}</div>
+        <table class="diff">${q.zones.map(z => `<tr data-zrow="${h(z)}"><td><span class="tag">${h(z)}</span></td><td><input name="${h(c.id+q.id+"."+z)}" value="${h(a?.[z]||"")}" ${dis}></td></tr>`).join("")}</table>`;
+    return `<div style="margin:8px 0"><div><b>${h(q.label)}</b>${q.fact?` <span class="small mute">（答案会写进事实栏）</span>`:""}</div>${inp}</div>`;
+  }).join("");
+  return `<form class="sec" data-form="${h(c.id)}">${qs}${ans ? `<div class="small mute">已提交</div>` : `<button class="primary noexp">提交问卷</button>`}</form>`;
+}
+function msgHTML(e) {
+  const ctx = e.context || {}, tags = [ctx.zone && `${ctx.zone} 区`, ctx.card && `卡片 ${ctx.card}`].filter(Boolean);
+  let body = h(e.text);
+  if (e.type === "request") body = `<b>${h(e.payload.template_label||e.payload.template)}</b><br>` + Object.entries(e.payload.fields||{}).map(([k,v]) => `${h(k)}：${h(v)}`).join("<br>") + (e.text ? "<br>" + h(e.text) : "");
+  return `<div class="msg ${e.author==="designer"?"designer":""}"><div class="bub"><div class="who">${h(NAME[e.author])} · ${h(e.time.slice(5,16).replace("T"," "))}${e.payload?.no_agent?" · 只留言":""}</div>
+    ${tags.map(t => `<span class="tag">关于 ${h(t)}</span>`).join("")}<div style="white-space:pre-wrap">${body}</div>
+    ${(e.attachments||[]).map(a => /\.(png|jpe?g)$/i.test(a) ? `<img src="${F(a)}" style="max-width:240px;display:block;margin-top:4px">` : `<a href="${F(a)}" target="_blank">${h(a.split("/").pop())}</a>`).join("")}</div></div>`;
+}
+function renderFeed() {
+  if (EXPORT) { const c = S.cards.find(c => c.id === EXPORT); $("#app").innerHTML = c ? cardHTML(c) : "没有这张卡片"; wireCards(document); return; }
+  const feed = $("#feed"), atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80, keep = feed.scrollTop;
+  const old = S.cards.filter(c => c.status === "superseded");
+  const items = [...S.cards.filter(c => showOld || c.status !== "superseded").map(c => ({t:c.time, html:cardHTML(c)})),
+    ...S.events.filter(e => ["message","request","plan_upload"].includes(e.type) && !(e.type==="request" && e.payload.template==="redo")).map(e => ({t:e.time, html:msgHTML(e)}))];
+  items.sort((a,b) => new Date(a.t) - new Date(b.t));
+  feed.innerHTML = (old.length ? `<div class="feedtop"><a href="#" data-showold>${showOld ? "隐藏" : "显示"} ${old.length} 张被取代的旧版本</a></div>` : "") + items.map(i => i.html).join("");
+  feed.querySelectorAll("details.explain").forEach(d => d.ontoggle = () => {  // remember, and size the iframe once it becomes visible
+    d.open ? openExplain.add(d.dataset.ex) : openExplain.delete(d.dataset.ex);
+    d.querySelectorAll("iframe.body").forEach(f => { if (f.contentDocument?.documentElement) f.style.height = f.contentDocument.documentElement.scrollHeight + "px"; });
+  });
+  wireCards(feed);
+  feed.scrollTop = atBottom || !renderFeed.done ? feed.scrollHeight : keep; renderFeed.done = true;
+}
+function evalFormula(f, vars) {
+  // shortcut: whitelist check, not a real parser; cards are written locally by Claude Code
+  const bare = f.replace(/'[^']*'|"[^"]*"/g, "''");
+  const ids = bare.match(/[A-Za-z_]\w*/g) || [];
+  if (/[^\w\s+\-*/%().<>=!?:&|,'"]/.test(bare) || ids.some(i => !(i in vars) && !["Math","ceil","floor","round","max","min"].includes(i))) return "（公式不合法）";
+  try { return Function(...Object.keys(vars), `return (${f})`)(...Object.values(vars)); } catch { return "（公式出错）"; }
+}
+function recompute(cid, root) {
+  const c = S.cards.find(c => c.id === cid), box = root.querySelector(`[data-computed="${cid}"]`);
+  if (!box || !c.computed) return;
+  const vars = Object.fromEntries(c.params.map(p => [p.key, Number(root.querySelector(`[data-param="${p.key}"][data-card="${cid}"]`)?.value ?? p.value)]));
+  box.innerHTML = c.computed.map(k => `<div>${h(k.label)}：<b>${h(evalFormula(k.formula, vars))}</b></div>`).join("");
+}
+const svgDraw = {}, bodyCache = {};
+function cleanSVG(txt) {  // card drawings are inlined so elements are clickable; strip anything active
+  const doc = new DOMParser().parseFromString(txt, "image/svg+xml"), svg = doc.documentElement;
+  if (svg.nodeName !== "svg") return "";
+  svg.querySelectorAll("script,foreignObject,iframe,a").forEach(n => n.remove());
+  svg.querySelectorAll("*").forEach(n => [...n.attributes].forEach(a => { if (/^on/i.test(a.name) || /href$/i.test(a.name) && !a.value.startsWith("#")) n.removeAttribute(a.name); }));
+  svg.removeAttribute("width"); svg.removeAttribute("height");
+  return new XMLSerializer().serializeToString(svg);
+}
+function wireCards(root) {
+  root.querySelectorAll("[data-svgslot]").forEach(async slot => {
+    const c = S.cards.find(c => c.id === slot.dataset.svgslot);
+    if (svgDraw[c.id] === undefined) { svgDraw[c.id] = cleanSVG(await fetch(F(`cards/${c.id}/${c.drawing.file}`)).then(r => r.text())); slot.innerHTML = svgDraw[c.id]; }
+  });
+  root.querySelectorAll("iframe.body").forEach(f => f.onload = () => {
+    const d = f.contentDocument; if (!d) return;
+    d.head.insertAdjacentHTML("beforeend", `<style>body{margin:0;font:14px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif;color:#1c1c1c}h3{font-size:14px;margin:10px 0 4px}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:2px 6px}img,svg{max-width:100%}</style>`);
+    d.querySelectorAll("a").forEach(a => a.target = "_blank");
+    f.style.height = d.documentElement.scrollHeight + "px";
+  });
+  root.querySelectorAll("[data-computed]").forEach(b => recompute(b.dataset.computed, root));
+  root.querySelectorAll("form[data-form]").forEach(fm => {
+    let row = null;
+    fm.onclick = e => { const r = e.target.closest("[data-zrow]"); if (r) { fm.querySelectorAll("[data-zrow]").forEach(x => x.style.background = ""); row = r; r.style.background = "#fff8d6"; }
+      if (e.target.dataset.ztag && row) { const i = row.querySelector("input"); i.value = i.value ? i.value + "、" + e.target.dataset.ztag : e.target.dataset.ztag; } };
+    fm.onsubmit = e => { e.preventDefault(); const c = S.cards.find(c => c.id === fm.dataset.form), answers = {};
+      for (const q of c.form.questions) {
+        const n = c.id + q.id;
+        const other = v => v === "__other" ? "其他：" + fm.querySelector(`[name="${CSS.escape(n + ".other")}"]`).value.trim() : v;
+        if (q.kind === "single") answers[q.id] = other(fm.querySelector(`[name="${CSS.escape(n)}"]:checked`)?.value || "");
+        else if (q.kind === "multi") answers[q.id] = [...fm.querySelectorAll(`[name="${CSS.escape(n)}"]:checked`)].map(i => other(i.value));
+        else if (q.kind === "text") answers[q.id] = fm.querySelector(`[name="${CSS.escape(n)}"]`).value;
+        else answers[q.id] = Object.fromEntries(q.zones.map(z => [z, fm.querySelector(`[name="${CSS.escape(n+"."+z)}"]`).value]));
+      }
+      post({type:"form_answer", text:`回答了问卷 ${c.id}`, context:{card:c.id}, payload:{answers}}); };
+  });
+}
+// delegated card actions
+document.addEventListener("click", e => {
+  if (e.target.dataset?.showold !== undefined) { e.preventDefault(); showOld = !showOld; renderFeed(); return; }
+  if (e.target.matches?.("a[data-reply]")) { e.preventDefault(); addAbout({kind:"card", id:e.target.dataset.reply, label:`卡片 ${e.target.dataset.reply}`}); return; }
+  const t = e.target.closest("button,header,[data-draw]"); if (!t) return;
+  const d = t.dataset;
+  if (d.unfold && t.tagName === "HEADER" && !e.target.closest("button,a")) { openFolded.has(d.unfold) ? openFolded.delete(d.unfold) : openFolded.add(d.unfold); renderFeed(); }
+  if (d.redo) post({type:"request", text:`重做 ${d.redo}`, context:{card:d.redo}, payload:{template:"redo", template_label:"重做", fields:{"卡片":d.redo}}});
+  if (d.reply) addAbout({kind:"card", id:d.reply, label:`卡片 ${d.reply}`});
+  if (d.zoom) { const inner = document.querySelector(`[data-draw="${d.zoom}"] .inner`); inner.style.width = Math.max(100, parseFloat(inner.style.width || 100) * d.z) + "%"; }
+  if (d.comment) { document.querySelector(`[data-draw="${d.comment}"]`).classList.toggle("commenting"); t.classList.toggle("on"); }
+  const el = e.target.closest?.('[id^="el:"]');
+  if (d.draw && !EXPORT && (el || t.classList.contains("commenting")) && e.target.closest("img,svg")) {
+    const c = S.cards.find(c => c.id === d.draw); if (!c.drawing.extent) return;
+    const [x0,x1,y0,y1] = c.drawing.extent, r = t.querySelector(".inner > img, .inner svg").getBoundingClientRect();
+    const x = +(x0 + (e.clientX - r.left) / r.width * (x1 - x0)).toFixed(2), y = +(y1 - (e.clientY - r.top) / r.height * (y1 - y0)).toFixed(2);
+    const element = el ? el.id.slice(3) : null;
+    inlineAsk(t.querySelector(".inner"), (e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100, element ? `「${element}」` : `(${x}, ${y}) m`,
+      text => { pendingPins.push({type:"pin_comment", text, context:{card:c.id, plan_version:c.plan_version}, payload:{x, y, unit:c.drawing.unit||"m", text, element}}); renderFeed(); renderPlan(); renderPending(); });
+  }
+  if (d.resp) { pending[d.resp]?.response === d.r ? delete pending[d.resp] : pending[d.resp] = {response:d.r, note:""}; renderFeed(); renderPending(); }
+});
+document.addEventListener("input", e => { if (e.target.dataset.note) { pending[e.target.dataset.note].note = e.target.value; renderPending(); }
+  if (e.target.dataset.param) { const c = e.target.dataset.card, p = S.cards.find(x => x.id === c).params.find(p => p.key === e.target.dataset.param); if (p.recompute === "client") recompute(c, document); } });
+document.addEventListener("change", e => {
+  const d = e.target.dataset; if (!d.param) return;
+  const c = S.cards.find(x => x.id === d.card), p = c.params.find(p => p.key === d.param), v = Number(e.target.value);
+  if (p.fact) { const n = usedBy(p.fact).filter(x => x.id !== c.id && x.status === "current").length;
+    if (!confirm(`「${p.label}」对应事实栏里的一条事实。改它就是改事实，这会影响另外 ${n} 张卡片（它们会变成过期）。继续？`)) { e.target.value = p.value; recompute(c.id, document); return; } }
+  post({type:"param_change", text:`${c.id}：${p.label} 改成 ${v}`, context:{card:c.id}, payload:{param:p.key, value:v}});
+});
+function renderPending() {
+  const n = Object.keys(pending).length + pendingPins.length, bad = Object.values(pending).some(p => NOTE[p.response] && p.response !== "explain" && !p.note.trim());
+  $("#pending").innerHTML = n ? `<button class="primary" id="sendresp" ${bad?"disabled title='有一条需要写原因或填值'":""}>发送回应和评论（${n}）</button> <button id="clearresp">清空</button>` : "";
+}
+document.addEventListener("click", e => {
+  if (e.target.id === "clearresp") { pending = {}; pendingPins = []; renderFeed(); renderPlan(); renderPending(); }
+  if (e.target.id === "sendresp") {
+    const evs = Object.entries(pending).map(([item, p]) => ({type:"item_response", text:"", context:{card:item.split(".")[0]}, payload:{item, ...p}}));
+    evs.push(...pendingPins); pending = {}; pendingPins = []; renderPending(); post(evs);
+  }
+});
+
+/* ---------- input area ---------- */
+const TPL = {
+  regulation: {label:"查规范", fields:[["what","要查什么（例如洁具数量）",1],["people","相关人数或面积",1],["known","她已经知道的条文",0]]},
+  room: {label:"排一个房间", fields:[["func","功能",1],["w","最大净宽 (m)",1],["d","最大净深 (m)",1],["people","使用人数",1],["must","必须放进去的东西",1],["entry","入口在哪一侧",0],["adj","相邻的房间",0]]},
+  area: {label:"检查面积", fields:[["version","平面图版本",1],["zones","只看哪些区域",0]]},
+  flow: {label:"检查流线", fields:[["version","平面图版本",1],["kinds","检查哪几类流线（货物、公众、员工）",1]]},
+  free: {label:"自由提问", fields:[]},
+};
+$("#tpls").innerHTML = Object.entries(TPL).map(([k,t]) => `<button data-tpl="${k}">${t.label}</button>`).join("");
+$("#tpls").onclick = e => { const k = e.target.dataset.tpl; if (!k) return; tpl = tpl === k ? null : k; renderTpl(); };
+function renderTpl() {
+  $("#tpls").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tpl === tpl));
+  const f = $("#tplform"); f.hidden = !tpl || !TPL[tpl].fields.length;
+  if (f.hidden) return;
+  f.innerHTML = `<b>${TPL[tpl].label}</b>` + TPL[tpl].fields.map(([k,l,r]) => `<label><span class="${r?"req":""}">${l}</span>
+    ${k === "version" ? `<select data-f="${k}">${S.plans.map(p => `<option ${p.version===ver?"selected":""}>${p.version}</option>`).join("")}</select>`
+      : k === "kinds" ? ["货物","公众","员工"].map(x => `<label style="display:inline"><input type="checkbox" data-kind value="${x}" checked> ${x}</label>`).join(" ")
+      : `<input data-f="${k}">`}</label>`).join("") + `<div class="small mute">下面的输入框可以写补充说明。</div>`;
+}
+function addAbout(a) { if (!about.some(x => x.kind === a.kind && x.id === a.id)) about.push(a); renderAbout(); renderPlan(); $("#text").focus(); }
+function renderAbout() {
+  $("#about").innerHTML = about.length ? "关于：" + about.map((a,i) => `<span class="tag">${h(a.label)}<button data-rmabout="${i}" aria-label="移除">×</button></span>`).join("") : "";
+}
+$("#about").onclick = e => { if (e.target.dataset.rmabout) { about.splice(+e.target.dataset.rmabout, 1); renderAbout(); renderPlan(); } };
+function renderAtts() { $("#atts").innerHTML = atts.map((a,i) => `<span class="tag">${h(a.split("/").pop())}<button data-rmatt="${i}">×</button></span>`).join(""); }
+$("#atts").onclick = e => { if (e.target.dataset.rmatt) { atts.splice(+e.target.dataset.rmatt, 1); renderAtts(); } };
+const ta = $("#text");
+ta.ondragover = e => { e.preventDefault(); ta.classList.add("drag"); };
+ta.ondragleave = () => ta.classList.remove("drag");
+ta.ondrop = async e => {
+  e.preventDefault(); ta.classList.remove("drag");
+  for (const f of e.dataTransfer.files) {
+    if (/\.dxf$/i.test(f.name) && confirm(`把 ${f.name} 作为新的平面图版本上传？\n（选"取消"则只作为附件）`)) { await uploadPlan(f); continue; }
+    try { atts.push(await uploadFile(f)); } catch (err) { alert(err.message); }
+  }
+  renderAtts();
+};
+ta.onpaste = async e => { for (const f of e.clipboardData.files) { try { atts.push(await uploadFile(f)); } catch (err) { alert(err.message); } } renderAtts(); };
+$("#send").onclick = () => {
+  const text = ta.value.trim(), context = {};
+  const zones = about.filter(a => a.kind === "zone").map(a => a.id), card = about.find(a => a.kind === "card");
+  if (zones.length) context.zone = zones.join(","); if (card) context.card = card.id; context.plan_version = ver;
+  let ev;
+  if (tpl && tpl !== "free") {
+    const fields = {};
+    for (const [k,l,r] of TPL[tpl].fields) {
+      const v = k === "kinds" ? [...$("#tplform").querySelectorAll("[data-kind]:checked")].map(i => i.value).join("、") : $("#tplform").querySelector(`[data-f="${k}"]`).value.trim();
+      if (r && !v) { alert(`「${l}」是必填项`); return; }
+      if (v) fields[l] = v;
+    }
+    ev = {type:"request", text, context, attachments:atts, payload:{template:tpl, template_label:TPL[tpl].label, fields}};
+  } else {
+    if (!text) { alert("请输入文字"); return; }
+    ev = {type: tpl === "free" ? "request" : "message", text, context, attachments:atts,
+      payload: tpl === "free" ? {template:"free", template_label:"自由提问", fields:{}} : {no_agent: $("#noagent").checked}};
+  }
+  post(ev).then(() => { ta.value = ""; atts = []; about = []; tpl = null; renderAtts(); renderAbout(); renderTpl(); renderPlan(); });
+};
+ta.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("#send").click(); };
+
+function renderStatus() {
+  const jobs = S.queue.jobs, run = jobs.find(j => j.status === "running"), queued = jobs.filter(j => j.status === "queued");
+  const err = jobs.filter(j => j.status === "error").at(-1), el = $("#status");
+  let s = !S.dispatcher ? "自动处理已关闭：等助手在终端里让 Claude Code「处理 inbox」。" : "";
+  if (run) { const sec = Math.round((Date.now() - new Date(run.started)) / 1000); s += `状态：处理中（已 ${Math.floor(sec/60)} 分 ${sec%60} 秒）`; }
+  if (queued.length) s += `${run ? "；" : "状态："}排队中 ${queued.length} 个${run ? "" : ""}`;
+  if (!run && !queued.length) s += "状态：空闲";
+  el.className = "";
+  if (err && !jobs.slice(jobs.indexOf(err) + 1).some(j => j.status === "done")) { el.className = "err"; s += `　｜　出错（${h(err.id)}）：${h(err.error)} <button data-retry="${h(err.id)}">重试</button>`; }
+  el.innerHTML = s;
+}
+$("#status").onclick = e => { if (e.target.dataset.retry) api(`/api/retry/${e.target.dataset.retry}`, {method:"POST"}).then(load); };
+setInterval(() => S && !EXPORT && renderStatus(), 1000);
+
+/* ---------- right: facts ---------- */
+let editing = null;
+function renderFacts() {
+  $("#facts").innerHTML = GROUPS.map(([g,l]) => {
+    const fs = S.facts.filter(f => f.group === g);
+    return `<details class="fg" ${(renderFacts.open ? renderFacts.open.has(g) : false) ? "open" : ""} data-g="${g}"><summary>${l} <span class="mute small">${fs.length}</span></summary>
+      ${fs.map(f => `<div class="fact ${hlFact===f.id?"hl":""}" data-fact="${h(f.id)}" title="${h(f.source_note||"")}">
+        <div class="l">${h(f.label)}<span class="src-b src-${h(f.source)}">${h(SRC[f.source]||f.source)}</span> <span class="mute small">${usedBy(f.id).length ? usedBy(f.id).length + " 张卡片" : ""}</span></div>
+        ${editing === f.id ? `<input data-edit="${h(f.id)}" value="${h(f.value)}">`
+          : `<div class="v">${h(f.value)} ${f.url ? `<a href="${h(f.url)}" target="_blank" rel="noopener" class="small">原文</a>` : ""}
+             ${g === "dismissed" ? `<button data-undismiss="${h(f.id)}" class="small" title="又想讨论了">移出</button>` : `<button data-editf="${h(f.id)}" class="small" aria-label="编辑">✎</button>`}</div>`}
+      </div>`).join("")}</details>`;
+  }).join("");
+  const inp = $("[data-edit]"); if (inp) { inp.focus(); inp.select(); }
+}
+$("#facts").addEventListener("toggle", () => renderFacts.open = new Set([...document.querySelectorAll("details.fg[open]")].map(d => d.dataset.g)), true);
+$("#facts").onclick = e => {
+  const d = e.target.dataset;
+  if (d.editf) { editing = d.editf; renderFacts(); return; }
+  if (d.undismiss) { const f = S.facts.find(f => f.id === d.undismiss); if (confirm(`把「${f.label}」移出"不用再提的"？以后 Claude 会重新考虑它。`)) post({type:"fact_edit", text:"", payload:{fact:f.id, undismiss:true}}); return; }
+  const row = e.target.closest("[data-fact]");
+  if (row && !e.target.closest("input,a")) { hlFact = hlFact === row.dataset.fact ? null : row.dataset.fact; renderFacts(); renderFeed();
+    const first = document.querySelector(".card.hl"); first?.scrollIntoView({behavior:"smooth", block:"center"}); }
+};
+$("#facts").addEventListener("keydown", e => {
+  if (!e.target.dataset.edit) return;
+  if (e.key === "Escape") { editing = null; renderFacts(); }
+  if (e.key === "Enter") {
+    const f = S.facts.find(f => f.id === e.target.dataset.edit), v = e.target.value.trim(); editing = null;
+    if (v && v !== f.value) { const n = usedBy(f.id).filter(c => c.status === "current").length;
+      if (n && !confirm(`改「${f.label}」会让 ${n} 张卡片变成过期。继续？`)) { renderFacts(); return; }
+      post({type:"fact_edit", text:"", payload:{fact:f.id, value:v}}); } else renderFacts();
+  }
+});
+document.querySelectorAll("[data-fold]").forEach(b => b.onclick = () => { const s = b.dataset.fold; b.parentElement.classList.toggle("collapsed"); $("#app").classList.toggle("no" + s); });
+
+function renderTodo() {
+  const asks = S.cards.filter(c => c.form && !c.answered && (c.status || "current") === "current");
+  $("#todo").hidden = !asks.length;
+  $("#todo").innerHTML = `有 ${asks.length} 张卡片在等你选：` + asks.map(c => `<a href="#${h(c.id)}">${h(c.id)}</a>`).join("、");
+}
+function render() { if (!EXPORT) { renderPlan(); renderFacts(); renderStatus(); renderPending(); } renderFeed(); if (!EXPORT) renderTodo(); }
+if (EXPORT) document.body.classList.add("export");
+load().then(() => { if (!EXPORT && !Q.has("nosse")) new EventSource(`/api/stream?token=${encodeURIComponent(TOKEN)}`).onmessage = () => load(); });
+</script>
+</body>
+</html>
